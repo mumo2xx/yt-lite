@@ -44,6 +44,11 @@
 
   var userPaused = false;
   var forceUntil = 0;
+  var lastPointer = 0;
+
+  ['pointerdown', 'touchstart', 'mousedown', 'keydown'].forEach(function (ev) {
+    document.addEventListener(ev, function () { lastPointer = Date.now(); }, true);
+  });
 
   function tryResume() {
     try {
@@ -61,6 +66,10 @@
     tryResume();
   };
 
+  window.__ytliteClearUserPause = function () {
+    userPaused = false;
+  };
+
   document.addEventListener('play', function (e) {
     if (e.target && e.target.tagName === 'VIDEO') { userPaused = false; forceUntil = 0; }
   }, true);
@@ -71,11 +80,17 @@
 
   document.addEventListener('pause', function (e) {
     if (!e.target || e.target.tagName !== 'VIDEO') return;
+    // 1) Trang bi an (tat man hinh / chay nen) hoac dang trong cua so ep phat -> luon phat lai
     if (isNativelyHidden() || Date.now() < forceUntil) {
       setTimeout(tryResume, 200);
-    } else {
-      userPaused = true; // nguoi dung chu dong tam dung
+      return;
     }
+    // 2) Trang dang hien, nguoi dung vua cham man hinh -> ton trong y muon tam dung
+    if (Date.now() - lastPointer < 2000) {
+      userPaused = true;
+      return;
+    }
+    // 3) Pause khi trang hien ma khong co thao tac -> YouTube tu dong bo, bo qua
   }, true);
 
   // Tu dong tua qua quang cao video + giu trang "visible" + phat lai khi can
