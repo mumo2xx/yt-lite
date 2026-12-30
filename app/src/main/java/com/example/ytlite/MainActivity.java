@@ -4,7 +4,6 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
@@ -19,6 +18,8 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
@@ -29,12 +30,14 @@ public class MainActivity extends Activity {
     private static final String[] BLOCKED_HOSTS = {
             "doubleclick.net", "googlesyndication.com", "googleadservices.com",
             "adservice.google.com", "2mdn.net", "googletagservices.com",
-            "ads.youtube.com", "ad.youtube.com"
+            "ads.youtube.com", "ad.youtube.com", "pagead2.googlesyndication.com",
+            "google-analytics.com", "googletagmanager.com"
     };
 
     private static final String[] BLOCKED_PATHS = {
             "/pagead/", "/api/stats/ads", "/get_midroll_info", "/ptracking",
-            "/youtubei/v1/player/ad_break", "/api/stats/atr"
+            "/youtubei/v1/player/ad_break", "/api/stats/atr", "/youtubei/v1/ads",
+            "/api/stats/adbreak"
     };
 
     private static final String[] ALLOWED_HOSTS = {
@@ -97,6 +100,12 @@ public class MainActivity extends Activity {
                 }
                 return super.shouldInterceptRequest(view, request);
             }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                injectScript();
+            }
         });
 
         chromeClient = new WebChromeClient() {
@@ -133,10 +142,26 @@ public class MainActivity extends Activity {
         };
         webView.setWebChromeClient(chromeClient);
 
+        PlaybackService.start(this);
+
         if (savedInstanceState == null) {
             webView.loadUrl(HOME);
         } else {
             webView.restoreState(savedInstanceState);
+        }
+    }
+
+    private void injectScript() {
+        try {
+            InputStream is = getAssets().open("ytlite.js");
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = is.read(buf)) > 0) bo.write(buf, 0, n);
+            is.close();
+            String js = bo.toString("UTF-8");
+            webView.evaluateJavascript(js, null);
+        } catch (Exception ignored) {
         }
     }
 
@@ -202,7 +227,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
-        webView.onPause();
+        // Khong goi webView.onPause() de nhac tiep tuc chay khi tat man hinh
         super.onPause();
     }
 
@@ -210,10 +235,12 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         webView.onResume();
+        webView.resumeTimers();
     }
 
     @Override
     protected void onDestroy() {
+        PlaybackService.stop(this);
         webView.destroy();
         super.onDestroy();
     }
