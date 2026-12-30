@@ -1,8 +1,10 @@
 package com.example.ytlite;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -11,6 +13,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
+import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -52,6 +55,8 @@ public class MainActivity extends Activity {
     private WebChromeClient chromeClient;
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
+    private static final int REQ_MIC = 1002;
+    private PermissionRequest pendingPermissionRequest;
     private final Handler keepAlive = new Handler(Looper.getMainLooper());
     private final Runnable keepAliveTask = new Runnable() {
         @Override
@@ -139,6 +144,34 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        boolean wantsAudio = false;
+                        for (String res : request.getResources()) {
+                            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) { wantsAudio = true; break; }
+                        }
+                        if (!wantsAudio) { request.deny(); return; }
+                        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                        } else {
+                            if (pendingPermissionRequest != null) {
+                                try { pendingPermissionRequest.deny(); } catch (Exception ignored) {}
+                            }
+                            pendingPermissionRequest = request;
+                            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+                        }
+                    }
+                });
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (pendingPermissionRequest == request) pendingPermissionRequest = null;
+            }
+
+            @Override
             public void onHideCustomView() {
                 if (customView == null) return;
                 fullscreenContainer.removeView(customView);
@@ -157,6 +190,10 @@ public class MainActivity extends Activity {
 
         PlaybackService.start(this);
         keepAlive.postDelayed(keepAliveTask, 10000);
+
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+        }
 
         if (savedInstanceState == null) {
             webView.loadUrl(HOME);
@@ -218,6 +255,19 @@ public class MainActivity extends Activity {
 
     private void showSystemUi() {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_MIC && pendingPermissionRequest != null) {
+            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            try {
+                if (granted) pendingPermissionRequest.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                else pendingPermissionRequest.deny();
+            } catch (Exception ignored) {}
+            pendingPermissionRequest = null;
+        }
     }
 
     @Override
