@@ -1,5 +1,6 @@
 (function () {
-  // Luu getter goc cua document.hidden truoc khi ghi de
+  function log(m) { try { console.log('YTLITE ' + m); } catch (e) {} }
+
   var nativeHiddenGetter = null;
   try {
     var d = Object.getOwnPropertyDescriptor(Document.prototype, 'hidden');
@@ -25,8 +26,9 @@
   window.__ytliteEnsure = applyVisibilityOverride;
   applyVisibilityOverride();
 
-  if (window.__ytliteInit) return;
+  if (window.__ytliteInit) { log('init-skip'); return; }
   window.__ytliteInit = true;
+  log('init');
 
   var noop = function (e) { e.stopImmediatePropagation(); };
   ['visibilitychange', 'webkitvisibilitychange', 'mozvisibilitychange', 'msvisibilitychange', 'pagehide', 'freeze'].forEach(function (ev) {
@@ -35,7 +37,6 @@
   });
   window.addEventListener('blur', function (e) { if (e.target === window) e.stopImmediatePropagation(); }, true);
 
-  // An khung quang cao
   try {
     var style = document.createElement('style');
     style.textContent = 'ytd-ad-slot-renderer,ytd-promoted-sparkles-web-renderer,ytd-display-ad-renderer,ytd-companion-slot-renderer,ytd-action-companion-ad-renderer,ytd-in-feed-ad-layout-renderer,ytd-promoted-video-renderer,.video-ads,#player-ads,.ytp-ad-module,.ytm-promoted-sparkles-web-renderer{display:none!important;}';
@@ -45,55 +46,67 @@
   var userPaused = false;
   var forceUntil = 0;
   var lastPointer = 0;
+  var wasPlayingWhenHidden = false;
 
   ['pointerdown', 'touchstart', 'mousedown', 'keydown'].forEach(function (ev) {
     document.addEventListener(ev, function () { lastPointer = Date.now(); }, true);
   });
 
-  function tryResume() {
+  function tryResume(why) {
     try {
-      if (userPaused) return;
+      if (userPaused) { log('resume-block userPaused ' + why); return; }
       var v = document.querySelector('video');
-      if (!v || v.ended) return;
+      if (!v) { log('resume-no-video ' + why); return; }
+      if (v.ended) { log('resume-ended ' + why); return; }
       var player = document.querySelector('.html5-video-player');
-      if (player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting'))) return;
-      if (v.paused) v.play().catch(function () {});
-    } catch (e) {}
+      if (player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting'))) { log('resume-ad ' + why); return; }
+      if (v.paused) {
+        log('resume-try ' + why + ' rs=' + v.readyState + ' src=' + (v.currentSrc ? 'y' : 'n'));
+        var p = v.play();
+        if (p && p.then) p.then(function () { log('resume-ok ' + why); }).catch(function (err) { log('resume-fail ' + why + ' ' + (err && err.name)); });
+      } else {
+        log('resume-playing ' + why);
+      }
+    } catch (e) { log('resume-err ' + e); }
   }
 
   window.__ytliteForcePlay = function () {
     forceUntil = Date.now() + 8000;
-    tryResume();
+    log('forcePlay');
+    tryResume('force');
   };
 
-  window.__ytliteClearUserPause = function () {
-    userPaused = false;
+  window.__ytliteOnScreenOn = function () {
+    log('screenOn wasPlaying=' + wasPlayingWhenHidden);
+    if (wasPlayingWhenHidden) {
+      forceUntil = Date.now() + 5000;
+      tryResume('screenOn-sync');
+    }
   };
 
   document.addEventListener('play', function (e) {
-    if (e.target && e.target.tagName === 'VIDEO') { userPaused = false; forceUntil = 0; }
+    if (e.target && e.target.tagName === 'VIDEO') {
+      userPaused = false; forceUntil = 0;
+      if (isNativelyHidden()) wasPlayingWhenHidden = true;
+      log('play hidden=' + isNativelyHidden());
+    }
   }, true);
 
   document.addEventListener('ended', function (e) {
-    if (e.target && e.target.tagName === 'VIDEO') userPaused = true;
+    if (e.target && e.target.tagName === 'VIDEO') { userPaused = true; wasPlayingWhenHidden = false; log('ended'); }
   }, true);
 
   document.addEventListener('pause', function (e) {
     if (!e.target || e.target.tagName !== 'VIDEO') return;
-    // 1) Trang bi an (tat man hinh / chay nen) hoac dang trong cua so ep phat -> luon phat lai
-    if (isNativelyHidden() || Date.now() < forceUntil) {
-      setTimeout(tryResume, 200);
-      return;
-    }
-    // 2) Trang dang hien, nguoi dung vua cham man hinh -> ton trong y muon tam dung
-    if (Date.now() - lastPointer < 2000) {
-      userPaused = true;
-      return;
-    }
-    // 3) Pause khi trang hien ma khong co thao tac -> YouTube tu dong bo, bo qua
+    var hid = isNativelyHidden();
+    var forced = Date.now() < forceUntil;
+    var pt = Date.now() - lastPointer;
+    log('pause hid=' + hid + ' force=' + forced + ' ptr=' + pt);
+    if (hid) wasPlayingWhenHidden = true;
+    if (hid || forced) { setTimeout(function () { tryResume('pause'); }, 200); return; }
+    if (pt < 2000) { userPaused = true; wasPlayingWhenHidden = false; log('userPaused'); return; }
   }, true);
 
-  // Tu dong tua qua quang cao video + giu trang "visible" + phat lai khi can
   var adWasPlaying = false;
   var savedMuted = false;
   setInterval(function () {
@@ -112,7 +125,7 @@
       } else {
         if (adWasPlaying) { adWasPlaying = false; v.muted = savedMuted; }
         if (v.paused && !v.ended && !userPaused && (isNativelyHidden() || Date.now() < forceUntil)) {
-          tryResume();
+          tryResume('interval');
         }
       }
     } catch (e) {}

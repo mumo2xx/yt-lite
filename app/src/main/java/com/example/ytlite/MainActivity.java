@@ -24,6 +24,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.TextView;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -54,6 +55,8 @@ public class MainActivity extends Activity {
     };
 
     private WebView webView;
+    private TextView debugLog;
+    private final java.util.ArrayList<String> logLines = new java.util.ArrayList<>();
     private FrameLayout fullscreenContainer;
     private WebChromeClient chromeClient;
     private View customView;
@@ -80,13 +83,19 @@ public class MainActivity extends Activity {
         public void onReceive(Context context, Intent intent) {
             if (intent == null || intent.getAction() == null || webView == null) return;
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                addLog("native: SCREEN_OFF");
                 try {
                     webView.resumeTimers();
                     webView.evaluateJavascript("window.__ytliteEnsure&&window.__ytliteEnsure();window.__ytliteForcePlay&&window.__ytliteForcePlay();", null);
                 } catch (Exception ignored) {
                 }
             } else if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
+                addLog("native: SCREEN_ON");
                 injectScript();
+                try {
+                    webView.evaluateJavascript("window.__ytliteOnScreenOn&&window.__ytliteOnScreenOn();", null);
+                } catch (Exception ignored) {
+                }
             }
         }
     };
@@ -99,6 +108,7 @@ public class MainActivity extends Activity {
 
         webView = findViewById(R.id.webview);
         fullscreenContainer = findViewById(R.id.fullscreen_container);
+        debugLog = findViewById(R.id.debug_log);
 
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);
@@ -166,6 +176,14 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public boolean onConsoleMessage(android.webkit.ConsoleMessage cm) {
+                if (cm != null && cm.message() != null && cm.message().startsWith("YTLITE ")) {
+                    addLog(cm.message().substring(7));
+                }
+                return true;
+            }
+
+            @Override
             public void onPermissionRequest(final PermissionRequest request) {
                 runOnUiThread(new Runnable() {
                     @Override
@@ -227,6 +245,25 @@ public class MainActivity extends Activity {
         } else {
             webView.restoreState(savedInstanceState);
         }
+    }
+
+    private void addLog(final String line) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    String t = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
+                    logLines.add(t + " " + line);
+                    while (logLines.size() > 12) logLines.remove(0);
+                    if (debugLog != null) {
+                        StringBuilder sb = new StringBuilder();
+                        for (String l : logLines) sb.append(l).append("\n");
+                        debugLog.setText(sb.toString());
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        });
     }
 
     private void injectScript() {
@@ -325,6 +362,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        addLog("native: onResume");
         webView.onResume();
         webView.resumeTimers();
         injectScript();
@@ -333,6 +371,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
+        addLog("native: onStop");
         // Giu WebView/JS timer chay tiep khi man hinh tat
         try {
             webView.resumeTimers();
