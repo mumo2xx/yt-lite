@@ -108,8 +108,7 @@ public class MainActivity extends Activity {
 
         webView = findViewById(R.id.webview);
         fullscreenContainer = findViewById(R.id.fullscreen_container);
-        debugLog = findViewById(R.id.debug_log);
-        addLog("native: start v" + BuildConfig.VERSION_NAME);
+
 
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);
