@@ -3,6 +3,9 @@ package com.example.ytlite;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -61,11 +64,30 @@ public class MainActivity extends Activity {
     private final Runnable keepAliveTask = new Runnable() {
         @Override
         public void run() {
-            if (webView != null) {
-                webView.resumeTimers();
-                webView.evaluateJavascript("window.__ytliteEnsure&&window.__ytliteEnsure()", null);
+            keepAlive.postDelayed(this, 5000);
+            try {
+                if (webView != null) {
+                    webView.resumeTimers();
+                    webView.evaluateJavascript("window.__ytliteEnsure&&window.__ytliteEnsure()", null);
+                }
+            } catch (Exception ignored) {
             }
-            keepAlive.postDelayed(this, 10000);
+        }
+    };
+
+    private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent == null || intent.getAction() == null || webView == null) return;
+            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                try {
+                    webView.resumeTimers();
+                    webView.evaluateJavascript("window.__ytliteEnsure&&window.__ytliteEnsure();window.__ytliteForcePlay&&window.__ytliteForcePlay();", null);
+                } catch (Exception ignored) {
+                }
+            } else if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
+                injectScript();
+            }
         }
     };
 
@@ -189,7 +211,12 @@ public class MainActivity extends Activity {
         webView.setWebChromeClient(chromeClient);
 
         PlaybackService.start(this);
-        keepAlive.postDelayed(keepAliveTask, 10000);
+        keepAlive.postDelayed(keepAliveTask, 5000);
+
+        IntentFilter screenFilter = new IntentFilter();
+        screenFilter.addAction(Intent.ACTION_SCREEN_OFF);
+        screenFilter.addAction(Intent.ACTION_SCREEN_ON);
+        registerReceiver(screenReceiver, screenFilter);
 
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
@@ -307,11 +334,16 @@ public class MainActivity extends Activity {
     protected void onStop() {
         super.onStop();
         // Giu WebView/JS timer chay tiep khi man hinh tat
-        webView.resumeTimers();
+        try {
+            webView.resumeTimers();
+            webView.evaluateJavascript("window.__ytliteEnsure&&window.__ytliteEnsure()", null);
+        } catch (Exception ignored) {
+        }
     }
 
     @Override
     protected void onDestroy() {
+        try { unregisterReceiver(screenReceiver); } catch (Exception ignored) {}
         keepAlive.removeCallbacks(keepAliveTask);
         PlaybackService.stop(this);
         webView.destroy();
