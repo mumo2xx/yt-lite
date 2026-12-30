@@ -10,13 +10,30 @@ android {
         applicationId "com.example.ytlite"
         minSdk 24
         targetSdk 34
-        versionCode 9
-        versionName "1.8"
+        versionCode 10
+        versionName "1.9"
+    }
+
+    signingConfigs {
+        stable {
+            storeFile rootProject.file("ductube.p12")
+            storePassword "ductube123"
+            keyAlias "ductube"
+            keyPassword "ductube123"
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     buildTypes {
+        debug {
+            signingConfig signingConfigs.stable
+        }
         release {
             minifyEnabled false
+            signingConfig signingConfigs.stable
         }
     }
 

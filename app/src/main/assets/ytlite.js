@@ -54,7 +54,7 @@
 
   function tryResume(why) {
     try {
-      if (userPaused) { log('resume-block userPaused ' + why); return; }
+      if (userPaused && !isNativelyHidden() && Date.now() >= forceUntil) { log('resume-block userPaused ' + why); return; }
       var v = document.querySelector('video');
       if (!v) { log('resume-no-video ' + why); return; }
       if (v.ended) { log('resume-ended ' + why); return; }
@@ -104,7 +104,7 @@
     var forced = Date.now() < forceUntil;
     var pt = Date.now() - lastPointer;
     log('pause hid=' + hid + ' force=' + forced + ' ptr=' + pt);
-    if (hid) wasPlayingWhenHidden = true;
+    if (hid) { wasPlayingWhenHidden = true; userPaused = false; }
     if (hid || forced) { setTimeout(function () { tryResume('pause'); }, 200); return; }
     if (pt < 2000) { userPaused = true; wasPlayingWhenHidden = false; log('userPaused'); return; }
   }, true);
@@ -126,7 +126,7 @@
         if (skip) skip.click();
       } else {
         if (adWasPlaying) { adWasPlaying = false; v.muted = savedMuted; }
-        if (v.paused && !v.ended && !userPaused && (isNativelyHidden() || Date.now() < forceUntil)) {
+        if (v.paused && !v.ended && (isNativelyHidden() || Date.now() < forceUntil)) {
           tryResume('interval');
         }
       }
