@@ -71,6 +71,8 @@
   }
 
   window.__ytliteForcePlay = function () {
+    userPaused = false;
+    wasPlayingWhenHidden = true;
     forceUntil = Date.now() + 8000;
     log('forcePlay');
     tryResume('force');
