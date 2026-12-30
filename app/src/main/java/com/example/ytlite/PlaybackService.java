@@ -74,7 +74,7 @@ public class PlaybackService extends Service {
         } else {
             b = new Notification.Builder(this);
         }
-        return b.setContentTitle("YT Lite")
+        return b.setContentTitle("\u0110\u1ee9cTube")
                 .setContentText("Dang chay nen - tat man hinh van nghe duoc")
                 .setSmallIcon(android.R.drawable.ic_media_play)
                 .setContentIntent(pi)

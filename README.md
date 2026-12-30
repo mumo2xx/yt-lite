@@ -1,4 +1,4 @@
-# YT Lite
+# ĐứcTube
 
 App Android nhỏ gọn mở YouTube mobile web trong WebView, chặn quảng cáo và nghe nhạc khi tắt màn hình.
 
