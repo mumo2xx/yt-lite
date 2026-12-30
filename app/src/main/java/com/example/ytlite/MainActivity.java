@@ -5,6 +5,8 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -50,6 +52,17 @@ public class MainActivity extends Activity {
     private WebChromeClient chromeClient;
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
+    private final Handler keepAlive = new Handler(Looper.getMainLooper());
+    private final Runnable keepAliveTask = new Runnable() {
+        @Override
+        public void run() {
+            if (webView != null) {
+                webView.resumeTimers();
+                webView.evaluateJavascript("window.__ytliteEnsure&&window.__ytliteEnsure()", null);
+            }
+            keepAlive.postDelayed(this, 10000);
+        }
+    };
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -143,6 +156,7 @@ public class MainActivity extends Activity {
         webView.setWebChromeClient(chromeClient);
 
         PlaybackService.start(this);
+        keepAlive.postDelayed(keepAliveTask, 10000);
 
         if (savedInstanceState == null) {
             webView.loadUrl(HOME);
@@ -236,10 +250,19 @@ public class MainActivity extends Activity {
         super.onResume();
         webView.onResume();
         webView.resumeTimers();
+        injectScript();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        // Giu WebView/JS timer chay tiep khi man hinh tat
+        webView.resumeTimers();
     }
 
     @Override
     protected void onDestroy() {
+        keepAlive.removeCallbacks(keepAliveTask);
         PlaybackService.stop(this);
         webView.destroy();
         super.onDestroy();
